@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>React Native Canvas WebView Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        #canvas { border: 1px solid black; }
+        #logs { 
+            background: #f0f0f0; 
+            padding: 10px; 
+            margin-top: 20px; 
+            height: 300px; 
+            overflow-y: auto; 
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        button { margin: 5px; padding: 10px; }
+    </style>
+</head>
+<body>
+    <h1>React Native Canvas WebView Test</h1>
+    
+    <canvas id="canvas" width="400" height="200"></canvas>
+    
+    <div>
+        <button onclick="testBasicCanvas()">Test Basic Canvas</button>
+        <button onclick="testFontLoading()">Test Font Loading</button>
+        <button onclick="clearLogs()">Clear Logs</button>
+    </div>
+    
+    <div id="logs"></div>
+
+    <script>
+        // Mock React Native WebView environment
+        window.ReactNativeWebView = {
+            postMessage: function(message) {
+                const data = JSON.parse(message);
+                if (data.type === 'log') {
+                    addLog('[WebView] ' + data.payload.join(' '));
+                } else {
+                    addLog('[Message] ' + JSON.stringify(data));
+                }
+            }
+        };
+
+        // Override console.log to capture logs
+        const originalConsoleLog = console.log;
+        console.log = function(...args) {
+            originalConsoleLog.apply(console, args);
+            addLog('[Console] ' + args.join(' '));
+        };
+
+        function addLog(message) {
+            const logs = document.getElementById('logs');
+            logs.textContent += new Date().toLocaleTimeString() + ': ' + message + '\n';
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        function clearLogs() {
+            document.getElementById('logs').textContent = '';
+        }
+
+        function testBasicCanvas() {
+            addLog('=== Testing Basic Canvas ===');
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'blue';
+            ctx.fillRect(10, 10, 100, 50);
+            ctx.fillStyle = 'black';
+            ctx.font = '16px Arial';
+            ctx.fillText('Basic Canvas Test', 10, 80);
+            addLog('Basic canvas drawing completed');
+        }
+
+        function testFontLoading() {
+            addLog('=== Testing Font Loading ===');
+            
+            // Test font object
+            const font = {
+                name: 'Roboto',
+                link: 'https://fonts.gstatic.com/s/roboto/v18/KFOmCnqEu92Fr1Mu4mxK.woff2',
+                options: { style: 'normal', weight: 400 }
+            };
+
+            // Simulate the font loading logic
+            addLog('Testing font loading with: ' + JSON.stringify(font));
+            
+            // Test FontFace availability
+            addLog('FontFace available: ' + !!window.FontFace);
+            addLog('document.fonts available: ' + !!document.fonts);
+            
+            if (window.FontFace && document.fonts) {
+                addLog('Using FontFace API');
+                try {
+                    const fontFace = new FontFace(font.name, `url(${font.link})`, font.options);
+                    fontFace.load().then(() => {
+                        document.fonts.add(fontFace);
+                        addLog('✅ FontFace loaded successfully');
+                        testFontRendering(font.name);
+                    }).catch((error) => {
+                        addLog('❌ FontFace failed: ' + error.message);
+                        fallbackToCSSFont(font);
+                    });
+                } catch (error) {
+                    addLog('❌ FontFace constructor failed: ' + error.message);
+                    fallbackToCSSFont(font);
+                }
+            } else {
+                addLog('FontFace not available, using CSS fallback');
+                fallbackToCSSFont(font);
+            }
+        }
+
+        function fallbackToCSSFont(font) {
+            addLog('Using CSS @font-face fallback');
+            const style = document.createElement('style');
+            style.textContent = `
+                @font-face {
+                    font-family: '${font.name}';
+                    src: url(${font.link});
+                    font-weight: ${font.options.weight || 'normal'};
+                    font-style: ${font.options.style || 'normal'};
+                    font-display: swap;
+                }
+            `;
+            document.head.appendChild(style);
+            addLog('CSS @font-face injected');
+            
+            setTimeout(() => {
+                addLog('✅ CSS font loading completed (timeout)');
+                testFontRendering(font.name);
+            }, 1000);
+        }
+
+        function testFontRendering(fontName) {
+            addLog('Testing font rendering with: ' + fontName);
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Clear previous content
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Test with custom font
+            ctx.font = `24px ${fontName}`;
+            ctx.fillStyle = 'red';
+            ctx.fillText(`Hello ${fontName}!`, 10, 50);
+            
+            // Test with fallback
+            ctx.font = '16px Arial';
+            ctx.fillStyle = 'black';
+            ctx.fillText('Fallback: Hello Arial!', 10, 80);
+            
+            addLog('Font rendering test completed');
+        }
+
+        // Initialize
+        addLog('WebView test environment initialized');
+    </script>
+</body>
+</html>

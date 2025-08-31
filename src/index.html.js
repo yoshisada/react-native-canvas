@@ -403,7 +403,53 @@ var flattenObject = function (object) {
 var AutoScaledCanvas = (function () {
     function AutoScaledCanvas(element) {
         this.element = element;
+        this.FontFace = window.FontFace || this.createFontFaceFallback();
+        this.fontFaceSet = document.fonts || this.createFontFaceSetFallback();
+        this.loadedFonts = new Set();
     }
+    AutoScaledCanvas.prototype.createFontFaceFallback = function () {
+        var _this = this;
+        return function (family, source, descriptors) {
+            if (descriptors === void 0) { descriptors = {}; }
+            if (!_this.loadedFonts.has(family)) {
+                _this.injectFontCSS(family, source, descriptors);
+                _this.loadedFonts.add(family);
+            }
+            return {
+                family: family,
+                source: source,
+                descriptors: descriptors,
+                load: function () { return Promise.resolve(); },
+                status: 'loaded'
+            };
+        };
+    };
+    AutoScaledCanvas.prototype.createFontFaceSetFallback = function () {
+        return {
+            add: function (fontFace) {
+                return Promise.resolve(fontFace);
+            },
+            load: function (font, text) {
+                if (text === void 0) { text = ''; }
+                return Promise.resolve();
+            },
+            ready: Promise.resolve(),
+            size: 0,
+            status: 'loaded'
+        };
+    };
+    AutoScaledCanvas.prototype.injectFontCSS = function (family, source, descriptors) {
+        if (descriptors === void 0) { descriptors = {}; }
+        console.log('🔍 Injecting CSS for font:', family);
+        console.log('🔍 CSS source:', source);
+        var style = document.createElement('style');
+        var _a = descriptors.weight, weight = _a === void 0 ? 'normal' : _a, _b = descriptors.style, fontStyle = _b === void 0 ? 'normal' : _b;
+        var cssText = "\n      @font-face {\n        font-family: '".concat(family, "';\n        src: ").concat(source, ";\n        font-weight: ").concat(weight, ";\n        font-style: ").concat(fontStyle, ";\n        font-display: swap;\n      }\n    ");
+        console.log('🔍 CSS text:', cssText);
+        style.textContent = cssText;
+        document.head.appendChild(style);
+        console.log('🔍 CSS style element added to head');
+    };
     AutoScaledCanvas.prototype.toDataURL = function () {
         var _a;
         var args = [];
@@ -445,6 +491,88 @@ var AutoScaledCanvas = (function () {
         enumerable: false,
         configurable: true
     });
+    AutoScaledCanvas.prototype.testWebView = function () {
+        sendLog('🚀 testWebView called - WebView communication is working!');
+        console.log('🚀 testWebView called - WebView communication is working!');
+        return Promise.resolve('WebView test successful');
+    };
+    AutoScaledCanvas.prototype.initFonts = function (fonts) {
+        var _this = this;
+        if (fonts === void 0) { fonts = []; }
+        sendLog('🔍 initFonts called with:', fonts.length, 'fonts');
+        return Promise
+            .all(fonts.map(function (font) {
+            sendLog('🔍 Loading font in initFonts:', font.name);
+            return _this.addFont(font);
+        }))
+            .then(function () {
+            sendLog('🔍 All fonts loaded successfully in initFonts');
+        })
+            .catch(function (error) {
+            sendLog('🔍 Error in initFonts:', error);
+            throw error;
+        });
+    };
+    AutoScaledCanvas.prototype.addFont = function (font) {
+        var _this = this;
+        sendLog('🔍 addFont called with:', JSON.stringify(font));
+        var name = font.name, link = font.link, _a = font.options, _b = _a === void 0 ? {} : _a, _c = _b.style, style = _c === void 0 ? 'normal' : _c, _d = _b.weight, weight = _d === void 0 ? 500 : _d;
+        sendLog('🔍 FontFace available:', !!window.FontFace);
+        sendLog('🔍 document.fonts available:', !!document.fonts);
+        return new Promise(function (resolve, reject) {
+            var timeout = setTimeout(function () {
+                sendLog('🔍 Font loading timeout for:', name);
+                reject(new Error("Font loading timeout for ".concat(name)));
+            }, 5000);
+            if (!window.FontFace || !document.fonts) {
+                sendLog('🔍 Using CSS injection fallback');
+                try {
+                    _this.injectFontCSS(name, "url(".concat(link, ")"), { style: style, weight: weight });
+                    _this.loadedFonts.add(name);
+                    sendLog('🔍 CSS injection completed for:', name);
+                    setTimeout(function () {
+                        sendLog('🔍 CSS injection resolved for:', name);
+                        clearTimeout(timeout);
+                        resolve();
+                    }, 100);
+                    return;
+                }
+                catch (error) {
+                    sendLog('🔍 CSS injection failed:', error.message);
+                    clearTimeout(timeout);
+                    reject(error);
+                    return;
+                }
+            }
+            try {
+                console.log('🔍 Trying FontFace API');
+                var fontFace_1 = new window.FontFace(name, "url(".concat(link, ")"), { style: style, weight: weight });
+                fontFace_1.load().then(function () {
+                    console.log('🔍 FontFace loaded successfully');
+                    document.fonts.add(fontFace_1);
+                    clearTimeout(timeout);
+                    resolve();
+                }).catch(function (error) {
+                    console.log('🔍 FontFace failed, falling back to CSS:', error.message);
+                    _this.injectFontCSS(name, "url(".concat(link, ")"), { style: style, weight: weight });
+                    _this.loadedFonts.add(name);
+                    setTimeout(function () {
+                        clearTimeout(timeout);
+                        resolve();
+                    }, 100);
+                });
+            }
+            catch (error) {
+                console.log('🔍 FontFace constructor failed, using CSS fallback:', error.message);
+                _this.injectFontCSS(name, "url(".concat(link, ")"), { style: style, weight: weight });
+                _this.loadedFonts.add(name);
+                setTimeout(function () {
+                    clearTimeout(timeout);
+                    resolve();
+                }, 100);
+            }
+        });
+    };
     return AutoScaledCanvas;
 }());
 var toMessage = function (result) {
@@ -477,18 +605,19 @@ var toMessage = function (result) {
         meta: {},
     };
 };
-var toArgs = function (result) {
-    var args = [];
-    for (var key in result) {
-        if (result[key] !== undefined && key !== "@@WEBVIEW_TARGET") {
-            if (typedArrays[result[key].constructor.name] !== undefined) {
-                result[key] = Array.from(result[key]);
-            }
-            args.push(result[key]);
-        }
+var toArgs = function (result) { return Object
+    .entries(result)
+    .filter(function (_a) {
+    var key = _a[0], value = _a[1];
+    return !(value === undefined || key === '@@WEBVIEW_TARGET');
+})
+    .map(function (_a) {
+    var value = _a[1];
+    if (typedArrays[value.constructor.name] !== undefined) {
+        return Array.from(value);
     }
-    return args;
-};
+    return value;
+}); };
 var createObjectsFromArgs = function (args) {
     var _a;
     for (var index = 0; index < args.length; index += 1) {
@@ -501,8 +630,29 @@ var createObjectsFromArgs = function (args) {
     }
     return args;
 };
-var canvas = document.createElement("canvas");
+var sendLog = function () {
+    var args = [];
+    for (var _i = 0; _i < arguments.length; _i++) {
+        args[_i] = arguments[_i];
+    }
+    try {
+        var message = JSON.stringify({
+            type: 'log',
+            payload: args,
+        });
+        window.ReactNativeWebView.postMessage(message);
+    }
+    catch (error) {
+        console.log.apply(console, __spreadArray(['[WebView Fallback]'], args, false));
+    }
+};
+var canvas = document.createElement('canvas');
 var autoScaledCanvas = new AutoScaledCanvas(canvas);
+console.log('🚀 WEBVIEW LOADED - Canvas created successfully');
+window.ReactNativeWebView.postMessage(JSON.stringify({
+    type: 'log',
+    payload: ['🚀 WEBVIEW LOADED - Canvas created successfully']
+}));
 var targets = {
     canvas: autoScaledCanvas,
     context2D: canvas.getContext("2d"),
@@ -548,6 +698,10 @@ function handleMessage(_a) {
     var _b, _c;
     var id = _a.id, type = _a.type, payload = _a.payload;
     switch (type) {
+        case "log": {
+            console.log.apply(console, payload);
+            break;
+        }
         case "exec": {
             var target = payload.target, method = payload.method, args = payload.args;
             var result = (_b = targets[target])[method].apply(_b, args.map(populateRefs));

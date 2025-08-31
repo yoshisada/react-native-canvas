@@ -33,7 +33,7 @@ const stylesheet = StyleSheet.create({
 
 @webviewTarget("canvas")
 @webviewProperties({ width: 300, height: 150 })
-@webviewMethods(["toDataURL", "initFonts", "addFont"])
+@webviewMethods(["toDataURL", "initFonts", "addFont", "testWebView"])
 export default class Canvas extends Component {
   state = {
     isLoaded: false,

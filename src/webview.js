@@ -31,8 +31,71 @@ class AutoScaledCanvas {
   constructor(element) {
     this.element = element;
 
-    this.FontFace = window.FontFace;
-    this.fontFaceSet = document.fonts;
+    // iOS compatibility check
+    this.FontFace = window.FontFace || this.createFontFaceFallback();
+    this.fontFaceSet = document.fonts || this.createFontFaceSetFallback();
+    
+    // Track loaded fonts for iOS
+    this.loadedFonts = new Set();
+  }
+
+  // Fallback for iOS devices that don't support FontFace
+  createFontFaceFallback() {
+    return (family, source, descriptors = {}) => {
+      // For iOS, inject CSS @font-face
+      if (!this.loadedFonts.has(family)) {
+        this.injectFontCSS(family, source, descriptors);
+        this.loadedFonts.add(family);
+      }
+      
+      return {
+        family,
+        source,
+        descriptors,
+        load: () => Promise.resolve(),
+        status: 'loaded'
+      };
+    };
+  }
+
+  // Fallback for iOS devices that don't support FontFaceSet
+  createFontFaceSetFallback() {
+    return {
+      add: (fontFace) => {
+        // For iOS, the font is already loaded via CSS
+        return Promise.resolve(fontFace);
+      },
+      load: (font, text = '') => Promise.resolve(),
+      ready: Promise.resolve(),
+      size: 0,
+      status: 'loaded'
+    };
+  }
+
+  // Inject CSS @font-face for iOS
+  injectFontCSS(family, source, descriptors = {}) {
+    console.log('🔍 Injecting CSS for font:', family);
+    console.log('🔍 CSS source:', source);
+    
+    const style = document.createElement('style');
+    const { weight = 'normal', style: fontStyle = 'normal' } = descriptors;
+    
+    const cssText = `
+      @font-face {
+        font-family: '${family}';
+        src: ${source};
+        font-weight: ${weight};
+        font-style: ${fontStyle};
+        font-display: swap;
+      }
+    `;
+    
+    console.log('🔍 CSS text:', cssText);
+    
+    style.textContent = cssText;
+    document.head.appendChild(style);
+    
+    console.log('🔍 CSS style element added to head');
   }
 
   toDataURL(...args) {
@@ -69,12 +132,32 @@ class AutoScaledCanvas {
     return value;
   }
 
+  testWebView() {
+    sendLog('🚀 testWebView called - WebView communication is working!');
+    console.log('🚀 testWebView called - WebView communication is working!');
+    return Promise.resolve('WebView test successful');
+  }
+
   initFonts(fonts = []) {
+    sendLog('🔍 initFonts called with:', fonts.length, 'fonts');
+    
     return Promise
-      .all(fonts.map(font => this.addFont(font)));
+      .all(fonts.map(font => {
+        sendLog('🔍 Loading font in initFonts:', font.name);
+        return this.addFont(font);
+      }))
+      .then(() => {
+        sendLog('🔍 All fonts loaded successfully in initFonts');
+      })
+      .catch((error) => {
+        sendLog('🔍 Error in initFonts:', error);
+        throw error;
+      });
   }
 
   addFont(font) {
+    sendLog('🔍 addFont called with:', JSON.stringify(font));
+    
     const {
       name,
       link,
@@ -83,10 +166,71 @@ class AutoScaledCanvas {
         weight = 500,
       } = {},
     } = font;
-    return new Promise(resolve => {
-      const fontFace = this.FontFace(name, `url(${link})`, {style, weight});
-      this.fontFaceSet.onloadingdone = resolve;
-      this.fontFaceSet.add(fontFace);
+    
+    sendLog('🔍 FontFace available:', !!window.FontFace);
+    sendLog('🔍 document.fonts available:', !!document.fonts);
+    
+    return new Promise((resolve, reject) => {
+      // Add a timeout to prevent hanging
+      const timeout = setTimeout(() => {
+        sendLog('🔍 Font loading timeout for:', name);
+        reject(new Error(`Font loading timeout for ${name}`));
+      }, 5000); // 5 second timeout
+      
+      // For iOS or when FontFace API is not available, use CSS injection
+      if (!window.FontFace || !document.fonts) {
+        sendLog('🔍 Using CSS injection fallback');
+        try {
+          this.injectFontCSS(name, `url(${link})`, {style, weight});
+          this.loadedFonts.add(name);
+          sendLog('🔍 CSS injection completed for:', name);
+          
+          // Wait a bit for the font to load, then resolve
+          setTimeout(() => {
+            sendLog('🔍 CSS injection resolved for:', name);
+            clearTimeout(timeout);
+            resolve();
+          }, 100);
+          return;
+        } catch (error) {
+          sendLog('🔍 CSS injection failed:', error.message);
+          clearTimeout(timeout);
+          reject(error);
+          return;
+        }
+      }
+      
+      // For devices with FontFace API support
+      try {
+        console.log('🔍 Trying FontFace API');
+        const fontFace = new window.FontFace(name, `url(${link})`, {style, weight});
+        
+        // Use the load() method which returns a promise
+        fontFace.load().then(() => {
+          console.log('🔍 FontFace loaded successfully');
+          document.fonts.add(fontFace);
+          clearTimeout(timeout);
+          resolve();
+        }).catch((error) => {
+          console.log('🔍 FontFace failed, falling back to CSS:', error.message);
+          // Fallback to CSS injection if FontFace loading fails
+          this.injectFontCSS(name, `url(${link})`, {style, weight});
+          this.loadedFonts.add(name);
+          setTimeout(() => {
+            clearTimeout(timeout);
+            resolve();
+          }, 100);
+        });
+      } catch (error) {
+        console.log('🔍 FontFace constructor failed, using CSS fallback:', error.message);
+        // Fallback to CSS injection
+        this.injectFontCSS(name, `url(${link})`, {style, weight});
+        this.loadedFonts.add(name);
+        setTimeout(() => {
+          clearTimeout(timeout);
+          resolve();
+        }, 100);
+      }
     });
   }
 }
@@ -143,10 +287,6 @@ const toArgs = result => Object
 
     return value;
   });
-    }
-
-    return value;
-  });
 
 /**
  * Creates objects from args. If any argument have the object
@@ -175,16 +315,30 @@ const createObjectsFromArgs = (args) => {
   return args;
 };
 
-// const print = (...args) => {
-//   const message = JSON.stringify({
-//     type: 'log',
-//     payload: args,
-//   });
-//   window.ReactNativeWebView.postMessage(message);
-// };
+const sendLog = (...args) => {
+  try {
+    const message = JSON.stringify({
+      type: 'log',
+      payload: args,
+    });
+    window.ReactNativeWebView.postMessage(message);
+  } catch (error) {
+    // Fallback to regular console.log if message passing fails
+    console.log('[WebView Fallback]', ...args);
+  }
+};
 
-const canvas = document.createElement("canvas");
+const canvas = document.createElement('canvas');
 const autoScaledCanvas = new AutoScaledCanvas(canvas);
+
+// Test if logging works at all
+console.log('🚀 WEBVIEW LOADED - Canvas created successfully');
+
+// Also send as a message that will definitely get through
+window.ReactNativeWebView.postMessage(JSON.stringify({
+  type: 'log',
+  payload: ['🚀 WEBVIEW LOADED - Canvas created successfully']
+}));
 
 const targets = {
   canvas: autoScaledCanvas,
@@ -253,6 +407,11 @@ document.body.appendChild(canvas);
  */
 function handleMessage({ id, type, payload }) {
   switch (type) {
+    case "log": {
+      // Handle log messages from WebView
+      console.log(...payload);
+      break;
+    }
     case "exec": {
       const { target, method, args } = payload;
       const result = targets[target][method](...args.map(populateRefs));
