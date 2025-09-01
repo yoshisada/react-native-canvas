@@ -22,6 +22,7 @@ const stylesheet = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "transparent",
     flex: 0,
+    fontFamily: 'Alexandria, Inter, sans-serif',
   },
   webviewAndroid9: {
     overflow: "hidden",
@@ -35,8 +36,11 @@ const stylesheet = StyleSheet.create({
 @webviewProperties({ width: 300, height: 150 })
 @webviewMethods(["toDataURL"])
 export default class Canvas extends Component {
+  // Remove propTypes to avoid the validation error
   state = {
     isLoaded: false,
+    webViewLoaded: false,
+    fontsReady: false,
   };
 
   addMessageListener = (listener) => {
@@ -107,6 +111,33 @@ export default class Canvas extends Component {
       case "error": {
         throw new Error(data.payload.message);
       }
+      case "fonts-ready": {
+        console.log('🎨 Received fonts-ready message:', data.payload);
+        
+        // Clear the polling interval
+        if (this.fontCheckInterval) {
+          clearInterval(this.fontCheckInterval);
+          this.fontCheckInterval = null;
+        }
+        
+        this.setState({ fontsReady: true });
+        
+        // Now resume the bus AND set Canvas as loaded - drawing can start
+        this.bus.resume();
+        this.setState({ isLoaded: true });
+        console.log('🎨 Bus resumed and Canvas marked as loaded - ready for drawing');
+        
+        // Call the onFontsReady callback if provided
+        if (this.props.onFontsReady) {
+          this.props.onFontsReady();
+        }
+        break;
+      }
+      case "fonts-not-ready": {
+        // Font not ready yet, keep polling
+        console.log('🎨 Fonts not ready yet, continuing to poll...');
+        break;
+      }
       default: {
         if (data.payload) {
           const constructor = constructors[data.meta.constructor];
@@ -137,6 +168,36 @@ export default class Canvas extends Component {
   handleLoad = () => {
     this.setState({ isLoaded: true });
     this.bus.resume();
+  }
+
+
+  // Generate HTML with fonts injected BEFORE WebView loads
+  getHtmlWithFonts = () => {
+    let htmlContent = html;
+    
+    // If fonts are provided, inject them into the HTML
+    if (this.props.fonts && this.props.fonts.length > 0) {
+      const fontCSS = this.props.fonts.map(font => `
+        @font-face {
+          font-family: '${font.family}';
+          src: url('${font.url}');
+          font-weight: ${font.weight || 'normal'};
+          font-style: ${font.style || 'normal'};
+          font-display: swap;
+        }
+      `).join('\n');
+      
+      // Replace the placeholder or add fonts before </style>
+      if (htmlContent.includes('FONT_URL_PLACEHOLDER')) {
+        htmlContent = htmlContent.replace('FONT_URL_PLACEHOLDER', this.props.fonts[0].url);
+      } else {
+        // Add fonts before closing </style> tag
+        htmlContent = htmlContent.replace('</style>', `\n      ${fontCSS}\n    </style>`);
+      }
+      
+      console.log('🎨 HTML generated with fonts pre-injected BEFORE WebView load');
+    }
+    return htmlContent;
   };
 
   render() {
@@ -153,7 +214,7 @@ export default class Canvas extends Component {
               isAndroid9 ? stylesheet.webviewAndroid9 : stylesheet.webview,
               { height, width },
             ]}
-            source={{ html, baseUrl }}
+            source={{ html: this.getHtmlWithFonts(), baseUrl }}
             originWhitelist={originWhitelist}
             onMessage={this.handleMessage}
             onLoad={this.handleLoad}
@@ -179,7 +240,7 @@ export default class Canvas extends Component {
         <WebView
           ref={this.handleRef}
           style={[stylesheet.webview, { height, width }]}
-          source={{ html, baseUrl }}
+          source={{ html: this.getHtmlWithFonts(), baseUrl }}
           originWhitelist={originWhitelist}
           onMessage={this.handleMessage}
           onLoad={this.handleLoad}

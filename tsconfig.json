@@ -7,7 +7,11 @@
     "allowJs": true,
     "checkJs": false,
     "outDir": "./dist",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "lib": ["ES5", "DOM"],
+    "skipLibCheck": true,
+    "moduleResolution": "node"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["node_modules", "dist", "example"]
 }
