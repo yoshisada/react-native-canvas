@@ -25,8 +25,33 @@ export default `<html><head>
       /* Alexandria Font - Load immediately when WebView starts */
       @font-face {
         font-family: 'Alexandria';
-        src: url('FONT_URL_PLACEHOLDER');
+        src: url('./fonts/Alexandria/Alexandria-VariableFont_wght.ttf') format('truetype');
         font-weight: 100 900; /* Variable font supports full weight range */
+        font-style: normal;
+        font-display: swap;
+      }
+      
+      /* Alexandria Static Fonts - Fallbacks for older browsers */
+      @font-face {
+        font-family: 'Alexandria';
+        src: url('./fonts/Alexandria/static/Alexandria-Regular.ttf') format('truetype');
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      
+      @font-face {
+        font-family: 'Alexandria';
+        src: url('./fonts/Alexandria/static/Alexandria-Bold.ttf') format('truetype');
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+      }
+      
+      @font-face {
+        font-family: 'Alexandria';
+        src: url('./fonts/Alexandria/static/Alexandria-Light.ttf') format('truetype');
+        font-weight: 300;
         font-style: normal;
         font-display: swap;
       }
