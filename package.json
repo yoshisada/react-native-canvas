@@ -3,6 +3,10 @@
   "license": "MIT",
   "version": "0.1.40",
   "main": "dist/Canvas",
+  "files": [
+    "dist/",
+    "fonts/"
+  ],
   "scripts": {
     "build": "node bundle-html.js ./src/index.html && tsc",
     "copy-to-example": "rsync -rv dist example/node_modules/react-native-canvas",
